@@ -1,0 +1,25 @@
+# Flutter / Dart generated state
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Machine-local SDK paths and IDE files
+android/local.properties
+.idea/
+*.iml
+.vscode/
+
+# Apple dependency/build state
+Pods/
+.symlinks/
+ios/Flutter/ephemeral/
+
+# Signing and secrets
+*.jks
+*.keystore
+key.properties
+*.mobileprovision
+*.p12
+*.cer

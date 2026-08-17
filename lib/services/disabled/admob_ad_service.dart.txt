@@ -1,0 +1,126 @@
+import 'dart:async';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'ad_service.dart';
+
+/// v1 monetisation: plain AdMob.
+///
+/// Why start here rather than going straight to AppLovin MAX:
+/// mediation auctions need volume to optimise. Below roughly 5-10k DAU MAX
+/// often UNDERPERFORMS plain AdMob because of lower fill. Ship this, and
+/// swap to MaxAdService once the numbers justify it.
+class AdMobAdService with InterstitialPacing implements AdService {
+  AdMobAdService({required this.interstitialUnitId, required this.rewardedUnitId});
+
+  final String interstitialUnitId;
+  final String rewardedUnitId;
+
+  InterstitialAd? _interstitial;
+  RewardedAd? _rewarded;
+  bool _removed = false;
+
+  @override
+  bool get adsRemoved => _removed;
+
+  // notePlayed() is supplied by InterstitialPacing.
+
+  @override
+  Future<void> init() async {
+    await MobileAds.instance.initialize();
+    final prefs = await SharedPreferences.getInstance();
+    _removed = prefs.getBool('ads_removed') ?? false;
+    if (!_removed) {
+      unawaited(_loadInterstitial());
+      unawaited(_loadRewarded());
+    }
+  }
+
+  @override
+  Future<void> setAdsRemoved(bool v) async {
+    _removed = v;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('ads_removed', v);
+  }
+
+  Future<void> _loadInterstitial() async {
+    await InterstitialAd.load(
+      adUnitId: interstitialUnitId,
+      request: const AdRequest(),
+      adLoadCallback: InterstitialAdLoadCallback(
+        onAdLoaded: (ad) => _interstitial = ad,
+        onAdFailedToLoad: (_) => _interstitial = null,
+      ),
+    );
+  }
+
+  Future<void> _loadRewarded() async {
+    await RewardedAd.load(
+      adUnitId: rewardedUnitId,
+      request: const AdRequest(),
+      rewardedAdLoadCallback: RewardedAdLoadCallback(
+        onAdLoaded: (ad) => _rewarded = ad,
+        onAdFailedToLoad: (_) => _rewarded = null,
+      ),
+    );
+  }
+
+  @override
+  Future<bool> maybeShowInterstitial() async {
+    if (_removed) return false;
+    if (!interstitialAllowed) return false;
+    final ad = _interstitial;
+    if (ad == null) {
+      unawaited(_loadInterstitial());
+      return false;
+    }
+    final done = Completer<bool>();
+    ad.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: (a) {
+        a.dispose();
+        _interstitial = null;
+        unawaited(_loadInterstitial());
+        if (!done.isCompleted) done.complete(true);
+      },
+      onAdFailedToShowFullScreenContent: (a, _) {
+        a.dispose();
+        _interstitial = null;
+        unawaited(_loadInterstitial());
+        if (!done.isCompleted) done.complete(false);
+      },
+    );
+    await ad.show();
+    noteShown();
+    return done.future;
+  }
+
+  /// Rewarded ads are shown even when "Remove Ads" was purchased - the user
+  /// opted in for a reward, and removing that would remove a feature they
+  /// want. Only forced ads are suppressed by the IAP.
+  @override
+  Future<bool> showRewarded(RewardedPlacement placement) async {
+    final ad = _rewarded;
+    if (ad == null) {
+      unawaited(_loadRewarded());
+      return false;
+    }
+    var earned = false;
+    final done = Completer<bool>();
+    ad.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: (a) {
+        a.dispose();
+        _rewarded = null;
+        unawaited(_loadRewarded());
+        if (!done.isCompleted) done.complete(earned);
+      },
+      onAdFailedToShowFullScreenContent: (a, _) {
+        a.dispose();
+        _rewarded = null;
+        unawaited(_loadRewarded());
+        if (!done.isCompleted) done.complete(false);
+      },
+    );
+    await ad.show(onUserEarnedReward: (_, __) => earned = true);
+    return done.future;
+  }
+}
