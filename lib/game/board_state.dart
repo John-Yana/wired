@@ -301,6 +301,14 @@ class BoardState {
       return false;
     }
 
+    // DIAMOND: only its owning cable color may pass through.
+    // The owner is derived from the shipped solution because legacy level
+    // files intentionally leave inverter cells uncoloured in the grid.
+    if (k == CellKind.inverter) {
+      final owner = level.inverterOwnerColour(p);
+      if (owner != null && owner != key.colour) return false;
+    }
+
     // GATE: must ARRIVE already carrying the demanded signal
     if (k == CellKind.gatePos || k == CellKind.gateNeg) {
       final pol =
@@ -361,7 +369,10 @@ class BoardState {
     if (eff == null) return;
     fired.add(p);
     recentlyChanged.clear();
+    var wallOpened = false;
     for (final e in eff) {
+      wallOpened = wallOpened ||
+          live[e.r][e.c] == CellKind.block && e.newKind == CellKind.empty;
       live[e.r][e.c] = e.newKind;
       recentlyChanged.add(Coord(e.r, e.c));
       // retract any wire the change invalidates
@@ -379,6 +390,7 @@ class BoardState {
         }
       }
     }
+    if (wallOpened) Sfx.instance.boom();
   }
 
   /// Exposed so tests and the demo can replay a stored solution and still

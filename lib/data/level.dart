@@ -182,6 +182,20 @@ class Level {
   /// A block that MAY be pushed two cells (optional - opens more routes).
   final RequiredTool? boulder;
 
+  /// The cable color that owns an inverter/diamond node.
+  ///
+  /// Existing level files leave inverter cells uncoloured in the grid. The
+  /// shipped solution already identifies which cable crosses each inverter,
+  /// so ownership can be derived without changing the level-vault format.
+  int? inverterOwnerColour(Coord p) {
+    final direct = colour[p.r][p.c];
+    if (direct >= 0) return direct;
+    for (final entry in solution.entries) {
+      if (entry.value.contains(p)) return entry.key.colour;
+    }
+    return null;
+  }
+
   const Level({
     required this.id,
     required this.chapter,

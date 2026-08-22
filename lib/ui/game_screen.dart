@@ -105,19 +105,10 @@ class _GameScreenState extends ConsumerState<GameScreen>
     final repo = ref.read(levelRepoProvider);
     if (repo.levels.isEmpty) return;
     
-    // Filter levels: skip ID 0, keep first 4 as tutorials (may have 1 wire),
-    // then require 2+ wires to ensure proper progression
-    final allLevels = repo.levels.where((l) => l.id > 0).toList();
-    final levels = <Level>[];
-    
-    for (var i = 0; i < allLevels.length; i++) {
-      final l = allLevels[i];
-      // First 4 levels: accept any wire count (single-wire tutorials OK)
-      // After level 4: only accept 2+ wires for proper difficulty progression
-      if (i < 4 || l.meta.wires >= 2) {
-        levels.add(l);
-      }
-    }
+    // Preserve the repository's original campaign ordering and varied board
+    // layouts. New mechanics must remain additive; do not discard legacy
+    // levels merely because they predate the newer campaign constraints.
+    final levels = repo.levels.where((l) => l.id > 0).toList();
     
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
@@ -186,7 +177,7 @@ class _GameScreenState extends ConsumerState<GameScreen>
       return 'This board needs the ${HelperInfo.byId(level.required!.tool)?.label ?? 'right helper'}.';
     }
     if (level.meta.inverters > 0 || level.meta.gates > 0) {
-      return 'Watch the signal: switches flip + and −.';
+      return 'Every cable starts +. Match its color to a diamond; crossing it flips + and −.';
     }
     return 'Connect every colour and cover every open cell.';
   }
@@ -484,8 +475,10 @@ class _GameScreenState extends ConsumerState<GameScreen>
         timed: _timedCampaign,
         multiplier: _timeScale,
         sound: sound,
-        personalisedAds: _personalised,
-      ),
+          personalisedAds: _personalised,
+          profileText:
+              'Campaign level ${_campaignIndex + 1} of ${_levels.length}\nUnlocked through level ${_maxUnlocked + 1}\nPoints: $_points',
+        ),
     );
     if (result == null) return;
     _timedCampaign = result.timed;
@@ -988,7 +981,11 @@ class _GameScreenState extends ConsumerState<GameScreen>
           padding: const EdgeInsets.symmetric(horizontal: 5),
           foregroundColor:
               selected ? const Color(0xFF06121F) : const Color(0xFFAAB7CF),
+          disabledForegroundColor:
+              selected ? const Color(0xFF06121F) : const Color(0xFFAAB7CF),
           backgroundColor:
+              selected ? const Color(0xFF00E5FF) : const Color(0xFF0A1120),
+          disabledBackgroundColor:
               selected ? const Color(0xFF00E5FF) : const Color(0xFF0A1120),
           side: BorderSide(
               color:
@@ -1040,32 +1037,52 @@ class _GameScreenState extends ConsumerState<GameScreen>
           borderRadius: BorderRadius.circular(11),
           border: Border.all(color: const Color(0xFF17233A)),
         ),
-        child: const FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(Icons.play_arrow_rounded, color: Color(0xFF00E5FF), size: 15),
-            Text(' sources begin ',
-                style: TextStyle(color: Color(0xFF7787A5), fontSize: 10)),
-            Text('+',
-                style: TextStyle(
-                    color: Color(0xFF7CFF6B), fontWeight: FontWeight.w900)),
-            Text('  ◈ flips  ',
-                style: TextStyle(color: Color(0xFF7787A5), fontSize: 10)),
-            Text('−',
-                style: TextStyle(
-                    color: Color(0xFFFF4D9D), fontWeight: FontWeight.w900)),
-            Text('  gates require matching sign  ',
-                style: TextStyle(color: Color(0xFF7787A5), fontSize: 10)),
-            Text('+',
-                style: TextStyle(
-                    color: Color(0xFF7CFF6B), fontWeight: FontWeight.w900)),
-            Text(' / ', style: TextStyle(color: Color(0xFF7787A5), fontSize: 10)),
-            Text('−',
-                style: TextStyle(
-                    color: Color(0xFFFF4D9D), fontWeight: FontWeight.w900)),
-            Text('   bulbs demand their sign',
-                style: TextStyle(color: Color(0xFF7787A5), fontSize: 10)),
-          ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.play_arrow_rounded,
+                    color: Color(0xFF00E5FF), size: 17),
+                SizedBox(width: 4),
+                Text('Every cable starts ',
+                    style: TextStyle(
+                        color: Color(0xFFD9E5FF),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800)),
+                Text('+',
+                    style: TextStyle(
+                        color: Color(0xFF7CFF6B),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900)),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 5,
+              runSpacing: 3,
+              children: [
+                Text('Match the cable color to ◈',
+                    style: TextStyle(
+                        color: Color(0xFFB7C6E2),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600)),
+                Text('◈ flips + / −',
+                    style: TextStyle(
+                        color: Color(0xFFD9E5FF),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700)),
+                Text('Gates require the arriving sign',
+                    style: TextStyle(
+                        color: Color(0xFFB7C6E2),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ],
         ),
       );
 

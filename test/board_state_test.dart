@@ -254,4 +254,58 @@ void main() {
     expect(crossed, isFalse, reason: 'finished wires are solid');
     expect(b.legComplete(0, 0), isTrue, reason: 'wire 0 survived');
   });
+
+  test('only the owning cable color may cross a diamond', () {
+    final lvl = Level(
+      id: 4,
+      chapter: 1,
+      indexInChapter: 1,
+      w: 3,
+      h: 2,
+      kind: const [
+        [CellKind.source, CellKind.inverter, CellKind.sink],
+        [CellKind.source, CellKind.empty, CellKind.sink],
+      ],
+      colour: const [
+        [0, -1, 0],
+        [1, -1, 1],
+      ],
+      sinkPolarityAt: {const Coord(0, 2): -1, const Coord(1, 2): 1},
+      endpoints: {
+        0: (const Coord(0, 0), [const Coord(0, 2)]),
+        1: (const Coord(1, 0), [const Coord(1, 2)]),
+      },
+      splitters: const {0: null, 1: null},
+      triggers: const {},
+      timeLimit: 90,
+      meta: const LevelMeta(
+          difficulty: 4,
+          wires: 2,
+          inverters: 1,
+          gates: 0,
+          blocks: 0,
+          cells: 6,
+          splitters: 0,
+          triggers: 0,
+          solverNodes: 4,
+          unique: true,
+          shape: 'open'),
+      solution: {
+        const LegKey(0, 0): [const Coord(0, 0), const Coord(0, 1), const Coord(0, 2)],
+        const LegKey(1, 0): [const Coord(1, 0), const Coord(1, 1), const Coord(1, 2)],
+      },
+    );
+
+    final b = BoardState(lvl);
+    b.beginDrag(const Coord(1, 0));
+    expect(b.extendTo(const Coord(1, 1)), isFalse,
+        reason: 'red cable cannot cross the blue diamond');
+    b.endDrag();
+
+    b.beginDrag(const Coord(0, 0));
+    expect(b.extendTo(const Coord(0, 1)), isTrue,
+        reason: 'blue cable owns this diamond');
+    expect(b.legEndPolarity(0, 0), -1,
+        reason: 'crossing the diamond still flips polarity');
+  });
 }

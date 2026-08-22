@@ -19,6 +19,7 @@ const kWireColours = <Color>[
   Color(0xFFB07CFF),
   Color(0xFFFF8A4C),
 ];
+const kWireNames = <String>['blue', 'red', 'gold', 'green', 'purple', 'orange'];
 const kPos = Color(0xFF7CFF6B);
 const kNeg = Color(0xFFFF4D9D);
 const kLine = Color(0xFF3D5A8F); // Brightened from 0xFF1B2740 for visibility
@@ -202,7 +203,18 @@ class RewireGame extends FlameGame with DragCallbacks, TapCallbacks {
     if (armed != null || pushPick != null) return;
     final p = _cellAt(event.localEndPosition);
     if (p == null) return;
-    if (state.extendTo(p)) onChanged();
+    if (state.extendTo(p)) {
+      onChanged();
+    } else {
+      final key = state.drawingKey;
+      if (key != null && state.kindOf(p) == CellKind.inverter) {
+        final owner = level.inverterOwnerColour(p);
+        if (owner != null && owner != key.colour) {
+          onMessage(
+              'This diamond requires the ${kWireNames[owner % kWireNames.length]} cable');
+        }
+      }
+    }
   }
 
   @override
@@ -341,6 +353,13 @@ class RewireGame extends FlameGame with DragCallbacks, TapCallbacks {
 
         // a cell a trigger just rewrote gets a gold frame
         if (state.recentlyChanged.contains(Coord(r, c))) {
+          final burst = 0.5 + 0.5 * math.sin(_t * 8.0);
+          canvas.drawCircle(
+              _centre(r, c),
+              cell * (0.42 + burst * 0.18),
+              Paint()
+                ..color = const Color(0xFFFFB020).withValues(alpha: 0.12 + burst * 0.10)
+                ..style = PaintingStyle.fill);
           canvas.drawRRect(
               rect,
               Paint()
@@ -436,11 +455,20 @@ class RewireGame extends FlameGame with DragCallbacks, TapCallbacks {
               _sign(canvas, o, want, lit ? const Color(0xFF06121F) : col);
             }
           case CellKind.inverter:
+            // Diamonds are color-locked to the cable that owns them.
+            final owner = level.inverterOwnerColour(Coord(r, c));
+            final diamondColor = owner == null
+                ? const Color(0xFFB9C6E0)
+                : kWireColours[owner % kWireColours.length];
             // Diamond shape for the switch
-            _diamond(canvas, o, cell * 0.25, const Color(0xFFB9C6E0));
+            _diamond(canvas, o, cell * 0.25, diamondColor);
+            canvas.drawCircle(
+                o,
+                cell * 0.07,
+                Paint()..color = diamondColor.withValues(alpha: 0.35));
             // Add a cross/plus marker to indicate "flip"
             final marker = Paint()
-              ..color = const Color(0xFFB9C6E0)
+              ..color = diamondColor
               ..strokeWidth = 2.2
               ..strokeCap = StrokeCap.round;
             final m = cell * 0.13;
@@ -450,7 +478,7 @@ class RewireGame extends FlameGame with DragCallbacks, TapCallbacks {
             canvas.drawLine(Offset(o.dx, o.dy - m), Offset(o.dx, o.dy + m), marker);
             // Add a subtle "flip" indicator: curved arrows
             final arrowPaint = Paint()
-              ..color = const Color(0xFFB9C6E0).withValues(alpha: 0.4)
+              ..color = diamondColor.withValues(alpha: 0.4)
               ..style = PaintingStyle.stroke
               ..strokeWidth = 1.4
               ..strokeCap = StrokeCap.round;
